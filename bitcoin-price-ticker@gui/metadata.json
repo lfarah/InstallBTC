@@ -1,0 +1,12 @@
+{
+  "uuid": "bitcoin-price-ticker@gui",
+  "name": "Bitcoin Price Ticker",
+  "description": "A Cinnamon applet to display the current Bitcoin price",
+  "version": "0.1",
+  "last-edited": "1763308800",
+  "max-instances": 1,
+  "cinnamon-version": [
+    "5.8",
+    "6.0"
+  ]
+}
