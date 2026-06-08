@@ -1,39 +1,99 @@
 #!/bin/bash
+#
+# Instalador universal do Bitcoin Price Ticker (Bipa).
+# Detecta o sistema operacional e instala o caminho certo:
+#   - macOS  -> plugin SwiftBar (menu bar)
+#   - Linux  -> applet Cinnamon (painel)
+#
+# Uso:  ./install.sh
 
-# Script para instalar o applet Bitcoin Price Ticker para Cinnamon
+set -euo pipefail
 
-# Define o nome do diretório do applet
-APPLET_DIR="bitcoin-price-ticker@gui"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+OS="$(uname -s)"
 
-# Define o diretório de destino dos applets do Cinnamon
-DEST_DIR="$HOME/.local/share/cinnamon/applets"
+info()  { echo "  $*"; }
+ok()    { echo "✓ $*"; }
+warn()  { echo "⚠ $*"; }
+err()   { echo "✗ $*" >&2; }
 
-# Verifica se o diretório do applet a ser instalado existe
-if [ ! -d "$APPLET_DIR" ]; then
-    echo "Erro: Diretório do applet '$APPLET_DIR' não encontrado."
-    echo "Por favor, execute este script a partir da mesma pasta onde o diretório '$APPLET_DIR' está localizado."
-    exit 1
-fi
+install_macos() {
+    echo "Detectado: macOS — instalando plugin SwiftBar..."
 
-# Cria o diretório de destino se ele não existir
-mkdir -p "$DEST_DIR"
+    local PLUGIN_SRC="$SCRIPT_DIR/macos"
+    if [ ! -f "$PLUGIN_SRC/bitcoin-bipa.60s.sh" ]; then
+        err "Plugin nao encontrado em $PLUGIN_SRC"; exit 1
+    fi
 
-# Copia a pasta do applet para o diretório de destino
-echo "Instalando o applet em: $DEST_DIR"
-cp -r "$APPLET_DIR" "$DEST_DIR/"
+    # 1. Garante o SwiftBar instalado (ele e' assinado/notarizado pela Apple).
+    if [ ! -d "/Applications/SwiftBar.app" ] && ! ls "$HOME/Applications/SwiftBar.app" >/dev/null 2>&1; then
+        if command -v brew >/dev/null 2>&1; then
+            info "SwiftBar nao encontrado — instalando via Homebrew..."
+            brew install --cask swiftbar
+        else
+            warn "SwiftBar e Homebrew nao encontrados."
+            info "Instale o SwiftBar manualmente: https://github.com/swiftbar/SwiftBar/releases"
+            info "(ou instale o Homebrew em https://brew.sh e rode este script de novo)"
+            info "Vou copiar o plugin mesmo assim; ative depois de instalar o SwiftBar."
+        fi
+    else
+        ok "SwiftBar ja instalado."
+    fi
 
-# Verifica se a cópia foi bem-sucedida
-if [ $? -eq 0 ]; then
-    echo ""
-    echo "Instalação concluída com sucesso!"
-    echo "Para ativar, siga os passos:"
-    echo "1. Clique com o botão direito no seu painel do Cinnamon e selecione 'Applets'."
-    echo "2. Vá para a aba 'Download'."
-    echo "3. Procure por 'Bitcoin Price Ticker' e adicione-o ao painel."
-    echo "   (Pode ser necessário reiniciar o Cinnamon: Alt+F2, digite 'r' e pressione Enter)."
-else
-    echo "Erro: A instalação falhou. Não foi possível copiar os arquivos."
-    exit 1
-fi
+    # 2. Define a pasta de plugins do SwiftBar e copia o plugin + icone.
+    local PLUGIN_DIR="$HOME/Library/Application Support/SwiftBar/Plugins"
+    mkdir -p "$PLUGIN_DIR"
+    defaults write com.ameba.SwiftBar PluginDirectory "$PLUGIN_DIR" >/dev/null 2>&1 || true
 
-exit 0
+    cp "$PLUGIN_SRC/bitcoin-bipa.60s.sh" "$PLUGIN_DIR/"
+    cp "$PLUGIN_SRC/icon.b64"            "$PLUGIN_DIR/"
+    chmod +x "$PLUGIN_DIR/bitcoin-bipa.60s.sh"
+    ok "Plugin instalado em: $PLUGIN_DIR"
+
+    # 3. (Re)inicia o SwiftBar para carregar o plugin.
+    if [ -d "/Applications/SwiftBar.app" ] || ls "$HOME/Applications/SwiftBar.app" >/dev/null 2>&1; then
+        open -a SwiftBar >/dev/null 2>&1 || true
+        ok "SwiftBar iniciado. O preco do Bitcoin deve aparecer na menu bar."
+    fi
+    echo
+    info "Dica: clique no icone -> 'Alternar USD ⇄ BRL' para trocar de moeda."
+}
+
+install_linux() {
+    echo "Detectado: Linux — instalando applet Cinnamon..."
+
+    local APPLET="bitcoin-price-ticker@gui"
+    local APPLET_SRC="$SCRIPT_DIR/linux/$APPLET"
+    if [ ! -d "$APPLET_SRC" ]; then
+        err "Applet nao encontrado em $APPLET_SRC"; exit 1
+    fi
+
+    # Aviso honesto: o applet so' funciona no Cinnamon.
+    if ! command -v cinnamon >/dev/null 2>&1 && [ "${XDG_CURRENT_DESKTOP:-}" != "X-Cinnamon" ]; then
+        warn "Cinnamon nao detectado. Este applet so' funciona no desktop Cinnamon."
+        info "Em GNOME/KDE/outros ele nao tera efeito."
+    fi
+
+    local DEST_DIR="$HOME/.local/share/cinnamon/applets"
+    mkdir -p "$DEST_DIR"
+    cp -r "$APPLET_SRC" "$DEST_DIR/"
+    ok "Applet instalado em: $DEST_DIR/$APPLET"
+    echo
+    info "Para ativar:"
+    info "  1. Clique com o botao direito no painel -> 'Applets'"
+    info "  2. Aba 'Gerenciar' -> procure 'Bitcoin Price Ticker' -> '+' para adicionar"
+    info "  3. Se nao aparecer, reinicie o Cinnamon: Alt+F2, digite 'r', Enter"
+}
+
+case "$OS" in
+    Darwin) install_macos ;;
+    Linux)  install_linux ;;
+    *)
+        err "Sistema operacional nao suportado: $OS"
+        info "Suportados: macOS (SwiftBar) e Linux/Cinnamon."
+        exit 1
+        ;;
+esac
+
+echo
+ok "Instalacao concluida."
