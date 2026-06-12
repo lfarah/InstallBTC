@@ -40,7 +40,7 @@ API="https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd
 RESP=$(curl -s --max-time 15 -H 'User-Agent: btc-bipa-swiftbar' "$API" 2>/dev/null || echo "")
 
 # Extrai um campo numerico do JSON plano (lida com negativos e decimais).
-field() { echo "$RESP" | grep -oE "\"$1\":-?[0-9.]+" | head -1 | cut -d: -f2; }
+field() { echo "$RESP" | grep -oE "\"$1\":-?[0-9.]+" | head -1 | cut -d: -f2 || true; }
 
 USD=$(field usd)
 BRL=$(field brl)
@@ -59,7 +59,7 @@ fi
 
 # --- Formatacao ---
 # Agrupa milhares com virgula e arredonda para inteiro (ticker compacto).
-group() { printf "%.0f" "$1" | sed -E ':a;s/([0-9])([0-9]{3})($|,)/\1,\2\3/;ta'; }
+group() { printf "%.0f" "$1" | awk '{n=$0;l=length(n);o="";for(i=1;i<=l;i++){o=o substr(n,i,1);r=l-i;if(r>0&&r%3==0)o=o","}print o}'; }
 fmt_pct() { awk -v v="$1" 'BEGIN{printf "%+.2f%%", v}'; }
 arrow()   { awk -v v="$1" 'BEGIN{print (v>=0)?"▲":"▼"}'; }
 chg_color(){ awk -v v="$1" 'BEGIN{print (v>=0)?"#22C55E":"#EF4444"}'; }
